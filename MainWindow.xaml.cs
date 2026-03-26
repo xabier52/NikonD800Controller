@@ -267,13 +267,21 @@ namespace NikonD800Controller
             _device.CaptureComplete += Device_CaptureComplete;
             Dispatcher.Invoke(() =>
             {
-                SetStatus("● " + device.Name, "#1A8A48");
-                Log("✔ Cámara: " + device.Name);
-                btnLiveView.IsEnabled = true;
-                btnCapture.IsEnabled  = true;
-                LoadAllParameters();
-                UpdateCameraStatus();
-                _statusTimer.Start();
+                try
+                {
+                    SetStatus("● " + device.Name, "#1A8A48");
+                    Log("✔ Cámara: " + device.Name);
+                    btnLiveView.IsEnabled = true;
+                    btnCapture.IsEnabled  = true;
+                    LoadAllParameters();
+                    UpdateCameraStatus();
+                    _statusTimer.Start();
+                }
+                catch (Nikon.NikonException ex)
+                {
+                    SetStatus("⚠ Error de sesión con la cámara", "#CC3300");
+                    Log("✖ Error al abrir sesión con la cámara: " + ex.Message);
+                }
             });
         }
 
@@ -793,5 +801,52 @@ namespace NikonD800Controller
         }
 
         private static int ParseInt(string s, int def) { return int.TryParse(s, out int v) ? v : def; }
+
+        // ════════════════════════════════════════════════════════════════════
+        //  FULLSCREEN POPUP (Live View Zoom & Last Shot Review)
+        // ════════════════════════════════════════════════════════════════════
+        private void imgLiveView_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.ClickCount == 2 && imgLiveView.Source != null)
+                OpenFullscreenPopup(imgLiveView.Source);
+        }
+
+        private void imgLastShot_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.ClickCount == 2 && imgLastShot.Source != null)
+                OpenFullscreenPopup(imgLastShot.Source);
+        }
+
+        private void OpenFullscreenPopup(ImageSource source)
+        {
+            var popup = new Window
+            {
+                WindowStyle      = WindowStyle.None,
+                WindowState      = WindowState.Maximized,
+                Background       = System.Windows.Media.Brushes.Black,
+                ShowInTaskbar    = false,
+                Topmost          = true,
+                ResizeMode       = ResizeMode.NoResize,
+            };
+
+            var img = new System.Windows.Controls.Image
+            {
+                Source  = source,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment   = VerticalAlignment.Center,
+            };
+
+            popup.Content = img;
+
+            popup.MouseDown += (s, e) => popup.Close();
+            popup.KeyDown   += (s, e) =>
+            {
+                if (e.Key == System.Windows.Input.Key.Escape)
+                    popup.Close();
+            };
+
+            popup.ShowDialog();
+        }
     }
 }

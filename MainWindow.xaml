@@ -414,7 +414,8 @@
         <Border Grid.Row="1" Background="#060608" CornerRadius="0,0,4,4"
                 BorderBrush="#22AA55" BorderThickness="1,0,1,1">
           <Grid>
-            <Image x:Name="imgLiveView" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <Image x:Name="imgLiveView" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                   MouseLeftButtonDown="imgLiveView_MouseDoubleClick" Cursor="Hand"/>
             <StackPanel x:Name="pnlNoSignal" VerticalAlignment="Center" HorizontalAlignment="Center">
               <TextBlock Text="◎" FontSize="52" Foreground="#252530"
                          HorizontalAlignment="Center" Margin="0,0,0,16"/>
@@ -710,7 +711,8 @@
           </Border>
           <Border Grid.Row="1" Background="#060608" CornerRadius="0,0,3,3"
                   BorderBrush="#22AA55" BorderThickness="1,0,1,1">
-            <Image x:Name="imgLastShot" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <Image x:Name="imgLastShot" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                   MouseLeftButtonDown="imgLastShot_MouseDoubleClick" Cursor="Hand"/>
           </Border>
         </Grid>
 
