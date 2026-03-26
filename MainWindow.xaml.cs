@@ -50,6 +50,10 @@ namespace NikonD800Controller
         private int[] _histG = new int[256];
         private int[] _histB = new int[256];
 
+        // ── Live View Zoom Window ─────────────────────────────────────────────
+        private Window                              _lvZoomWindow = null;
+        private System.Windows.Media.ScaleTransform _lvZoomScale  = null;
+
         // ── GDI interop (para convertir Bitmap → BitmapSource) ───────────────
         [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr h);
 
@@ -803,14 +807,162 @@ namespace NikonD800Controller
         private static int ParseInt(string s, int def) { return int.TryParse(s, out int v) ? v : def; }
 
         // ════════════════════════════════════════════════════════════════════
-        //  FULLSCREEN POPUP (Live View Zoom & Last Shot Review)
+        //  LIVE VIEW ZOOM WINDOW
         // ════════════════════════════════════════════════════════════════════
         private void imgLiveView_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
-            if (e.ClickCount == 2 && imgLiveView.Source != null)
-                OpenFullscreenPopup(imgLiveView.Source);
+            if (e.ClickCount != 2) return;
+            if (_lvZoomWindow != null) { _lvZoomWindow.Activate(); return; }
+
+            // ── Root grid ────────────────────────────────────────────────────
+            var root = new System.Windows.Controls.Grid();
+            root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+
+            // ── Zoomed image — bound to imgLiveView.Source for live updates ──
+            _lvZoomScale = new System.Windows.Media.ScaleTransform(1.0, 1.0);
+
+            var zoomImg = new System.Windows.Controls.Image
+            {
+                Stretch             = Stretch.Uniform,
+                LayoutTransform     = _lvZoomScale,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment   = VerticalAlignment.Center,
+            };
+            // Binding propagates every new frame automatically — no manual push needed
+            zoomImg.SetBinding(
+                System.Windows.Controls.Image.SourceProperty,
+                new System.Windows.Data.Binding("Source") { Source = imgLiveView });
+
+            var scroll = new System.Windows.Controls.ScrollViewer
+            {
+                Content = zoomImg,
+                Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(6, 6, 8)),
+                HorizontalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility   = System.Windows.Controls.ScrollBarVisibility.Auto,
+            };
+            System.Windows.Controls.Grid.SetRow(scroll, 0);
+            root.Children.Add(scroll);
+
+            // ── Toolbar ───────────────────────────────────────────────────────
+            var toolbar = new System.Windows.Controls.StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
+                Background  = new SolidColorBrush(System.Windows.Media.Color.FromRgb(26, 26, 30)),
+                Height      = 44,
+            };
+
+            var lblTitle = new System.Windows.Controls.TextBlock
+            {
+                Text              = "LIVE VIEW ZOOM",
+                Foreground        = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 149, 0)),
+                FontSize          = 10,
+                FontWeight        = FontWeights.Bold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin            = new Thickness(14, 0, 16, 0),
+            };
+
+            var lblZoomVal = new System.Windows.Controls.TextBlock
+            {
+                Text              = "1.0x",
+                Foreground        = new SolidColorBrush(System.Windows.Media.Color.FromRgb(232, 232, 240)),
+                FontSize          = 12,
+                FontWeight        = FontWeights.SemiBold,
+                Width             = 42,
+                TextAlignment     = TextAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin            = new Thickness(0, 0, 10, 0),
+            };
+
+            var slider = new System.Windows.Controls.Slider
+            {
+                Minimum             = 0.5,
+                Maximum             = 4.0,
+                Value               = 1.0,
+                Width               = 230,
+                TickFrequency       = 0.5,
+                IsSnapToTickEnabled = false,
+                VerticalAlignment   = VerticalAlignment.Center,
+                Margin              = new Thickness(0, 0, 10, 0),
+                Foreground          = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 149, 0)),
+            };
+            slider.ValueChanged += (s, ev) =>
+            {
+                if (_lvZoomScale == null) return;
+                _lvZoomScale.ScaleX = ev.NewValue;
+                _lvZoomScale.ScaleY = ev.NewValue;
+                lblZoomVal.Text     = ev.NewValue.ToString("F1") + "x";
+            };
+
+            var btnReset = new System.Windows.Controls.Button
+            {
+                Content         = "1:1",
+                Width           = 36,
+                Height          = 26,
+                Margin          = new Thickness(0, 0, 10, 0),
+                Cursor          = System.Windows.Input.Cursors.Hand,
+                Background      = new SolidColorBrush(System.Windows.Media.Color.FromRgb(34, 34, 40)),
+                Foreground      = new SolidColorBrush(System.Windows.Media.Color.FromRgb(232, 232, 240)),
+                BorderBrush     = new SolidColorBrush(System.Windows.Media.Color.FromRgb(46, 46, 58)),
+                BorderThickness = new Thickness(1),
+                FontSize        = 10,
+                FontWeight      = FontWeights.SemiBold,
+            };
+            btnReset.Click += (s, ev) => slider.Value = 1.0;
+
+            var btnClose = new System.Windows.Controls.Button
+            {
+                Content         = "✕  CERRAR",
+                Height          = 26,
+                Padding         = new Thickness(12, 0, 12, 0),
+                Margin          = new Thickness(0, 0, 14, 0),
+                Cursor          = System.Windows.Input.Cursors.Hand,
+                Background      = new SolidColorBrush(System.Windows.Media.Color.FromRgb(170, 40, 40)),
+                Foreground      = System.Windows.Media.Brushes.White,
+                BorderThickness = new Thickness(0),
+                FontSize        = 10,
+                FontWeight      = FontWeights.Bold,
+            };
+
+            toolbar.Children.Add(lblTitle);
+            toolbar.Children.Add(lblZoomVal);
+            toolbar.Children.Add(slider);
+            toolbar.Children.Add(btnReset);
+            toolbar.Children.Add(btnClose);
+            System.Windows.Controls.Grid.SetRow(toolbar, 1);
+            root.Children.Add(toolbar);
+
+            // ── Window ────────────────────────────────────────────────────────
+            _lvZoomWindow = new Window
+            {
+                Title                 = "Live View Zoom — Nikon D800",
+                Width                 = 900,
+                Height                = 650,
+                MinWidth              = 400,
+                MinHeight             = 300,
+                Background            = new SolidColorBrush(System.Windows.Media.Color.FromRgb(17, 17, 19)),
+                Content               = root,
+                Owner                 = this,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            };
+
+            btnClose.Click       += (s, ev) => _lvZoomWindow.Close();
+            _lvZoomWindow.KeyDown += (s, ev) =>
+            {
+                if (ev.Key == System.Windows.Input.Key.Escape) _lvZoomWindow.Close();
+            };
+            _lvZoomWindow.Closed += (s, ev) =>
+            {
+                _lvZoomWindow = null;
+                _lvZoomScale  = null;
+            };
+
+            _lvZoomWindow.Show();
         }
 
+        // ════════════════════════════════════════════════════════════════════
+        //  LAST SHOT FULLSCREEN POPUP
+        // ════════════════════════════════════════════════════════════════════
         private void imgLastShot_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
             if (e.ClickCount == 2 && imgLastShot.Source != null)
@@ -821,29 +973,27 @@ namespace NikonD800Controller
         {
             var popup = new Window
             {
-                WindowStyle      = WindowStyle.None,
-                WindowState      = WindowState.Maximized,
-                Background       = System.Windows.Media.Brushes.Black,
-                ShowInTaskbar    = false,
-                Topmost          = true,
-                ResizeMode       = ResizeMode.NoResize,
+                WindowStyle   = WindowStyle.None,
+                WindowState   = WindowState.Maximized,
+                Background    = System.Windows.Media.Brushes.Black,
+                ShowInTaskbar = false,
+                Topmost       = true,
+                ResizeMode    = ResizeMode.NoResize,
             };
 
             var img = new System.Windows.Controls.Image
             {
-                Source  = source,
-                Stretch = Stretch.Uniform,
+                Source              = source,
+                Stretch             = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment   = VerticalAlignment.Center,
             };
 
             popup.Content = img;
-
-            popup.MouseDown += (s, e) => popup.Close();
-            popup.KeyDown   += (s, e) =>
+            popup.MouseDown += (s, ev) => popup.Close();
+            popup.KeyDown   += (s, ev) =>
             {
-                if (e.Key == System.Windows.Input.Key.Escape)
-                    popup.Close();
+                if (ev.Key == System.Windows.Input.Key.Escape) popup.Close();
             };
 
             popup.ShowDialog();
