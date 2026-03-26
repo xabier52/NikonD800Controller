@@ -30,4 +30,4 @@ Tethered Capture Pro para Nikon D800 - Verde Sin Filtro
 - GDI+ para histograma
 
 ## Autor
-Verde Sin Filtro - @verde.sin.filtro
+Mackflay2020 - @Mackflay
